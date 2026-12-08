@@ -1,0 +1,184 @@
+#include <stdio.h>
+#include <cstdlib>
+#include <ctime>
+#include <iostream>
+#include <cmath>
+#include <array>
+#include <stdlib.h>
+#include <stdio.h>
+
+#include "config.h"
+#include "ger_arq.h"
+
+using namespace std;
+
+float pop[TAM_POP][QNT_JUNTA];
+
+
+float avaliar(int i, array<float, QNT_JUNTA> TAM_ELO);
+array<float, QNT_JUNTA> crossover(int i, int melhor);
+array<float, QNT_JUNTA>  mutacao(int i, int mut_variavel);
+
+int main()
+{   
+    array<float, TAM_POP> nota;
+    array<float, QNT_JUNTA> TAM_ELO;
+    float melhornota = 1000;
+    float nota_referencia = 1000;
+    int melhorindice = 0;
+    int tentativas_de_mut = 0;
+    int tentativas_de_tentar = 0;
+    int mut_variavel = 1;
+
+    int gen = 0;
+    bool evoluido = false;
+
+    for (size_t i = 0; i < QNT_JUNTA; i++)
+    {
+        TAM_ELO[i] = 5;
+    }
+    
+
+    std::srand(std::time({}));
+    
+    //Gerar população (0 a 359 graus)
+    for(int j = 0; j < TAM_POP;j++){
+        for(int k = 0; k < QNT_JUNTA; k++){
+            pop[j][k] = (rand() % 359) ;
+        }
+    }
+    do{
+        //Avaliar a população e encontrar o melhor de todos
+        for(size_t i = 0; i < TAM_POP;i++){
+            nota[i] = avaliar(i, TAM_ELO);
+            if(nota[i] < melhornota){
+                melhornota = nota[i];
+                melhorindice = i;
+            }
+        }
+        //printf("Gen:%d Melhor de todos: %f\n", gen, (melhornota));  
+        salvar_Pontos(gen, nota, evoluido);
+        if(abs(nota_referencia-melhornota) < 0.0001){
+            tentativas_de_tentar++;
+        }else{
+            tentativas_de_tentar = 0;
+            nota_referencia = melhornota;
+        }
+        if(tentativas_de_tentar >= 50){
+            evoluido = true;
+            break;
+        }
+        if(tentativas_de_tentar >= 1){
+            mut_variavel *= 5;
+            tentativas_de_mut++;
+            if(tentativas_de_mut == 5){
+                tentativas_de_mut = 0;
+                mut_variavel = 1;
+            }
+        }
+
+        //Cruzar a população com o melhor de todos
+        for(size_t i = 0; i < TAM_POP;i++){
+            if(i != melhorindice){
+                auto filho = crossover(i, melhorindice);
+                for (int j = 0; j < QNT_JUNTA; j++){
+                    pop[i][j] = filho[j];
+                }  
+            }
+            
+        }
+        //Mutou a população exceto o melhor de todos 
+        for(size_t i = 0; i < TAM_POP;i++){
+            if(i != melhorindice){
+                auto mutados = mutacao(i,mut_variavel);
+                for (int j = 0; j < QNT_JUNTA; j++){
+                    pop[i][j] = mutados[j];
+                }  
+            }
+        }
+        gen++;
+    }while(!evoluido);
+    salvar_Pontos(gen,nota,evoluido);
+    gnuplot();
+    
+    return 0;  
+}
+
+float avaliar(int i, array<float, QNT_JUNTA> TAM_ELO){
+    float pos_x = cos(pop[i][0])*TAM_ELO[0] + cos(pop[i][0]+pop[i][1])*TAM_ELO[1] + cos(pop[i][0]+pop[i][1]+pop[i][2])*TAM_ELO[2] + cos(pop[i][0]+pop[i][1]+pop[i][2]+pop[i][3])*TAM_ELO[3] + cos(pop[i][0]+pop[i][1]+pop[i][2]+pop[i][3]+pop[i][4])*TAM_ELO[4];
+    float pos_y = sin(pop[i][0])*TAM_ELO[0] + sin(pop[i][0]+pop[i][1])*TAM_ELO[1] + sin(pop[i][0]+pop[i][1]+pop[i][2])*TAM_ELO[2] + sin(pop[i][0]+pop[i][1]+pop[i][2]+pop[i][3])*TAM_ELO[3] + sin(pop[i][0]+pop[i][1]+pop[i][2]+pop[i][3]+pop[i][4])*TAM_ELO[4];
+    float dif_x = pos_x - PONTO_X;
+    float dif_y = pos_y - PONTO_Y;
+    return sqrt(pow(dif_x,2)+pow(dif_y,2));
+}
+
+array<float, QNT_JUNTA> crossover(int i, int melhor){
+    array<float, QNT_JUNTA> cromossomo{};
+    // Realiza o crossover entre o melhor de todos e o indivíduo
+    for(int j = 0; j < QNT_JUNTA; j++){
+        cromossomo[j] = (pop[i][j]+pop[melhor][j])/2;
+    }
+    return cromossomo;
+}
+
+array<float, QNT_JUNTA>  mutacao(int i, int mut_variavel){
+    array<float, QNT_JUNTA> mutados{};
+    for(int j = 0; j < QNT_JUNTA; j++){
+        mutados[j] = pop[i][j];
+    }
+    int maximo_mut = 0;
+    int junta_da_mutacao[3] = {QNT_JUNTA,QNT_JUNTA,QNT_JUNTA};
+    int qnt = rand() % 10 + 1;
+    //Verifica o máximo de mutações possíveis
+    if(qnt >= 5 && qnt <= 10){
+        maximo_mut = 1;
+    }else if(qnt >= 2 && qnt <= 4){
+        maximo_mut = 2;
+    }else{
+        maximo_mut = 3;
+    }
+    //Define qual junta irá mutar (Valores Diferentes)
+    for (size_t j = 0; j < maximo_mut; j++)
+    {
+        bool diferente;
+        do { 
+            diferente = true;
+            int novo_valor = rand() % QNT_JUNTA; // Guarda o valor sorteado temporariamente
+            // Verifica as posições já sorteadas (de 0 até j-1)
+            for (size_t k = 0; k < j; k++)
+            {
+                if (junta_da_mutacao[k] == novo_valor) {
+                    diferente = false;
+                    break; // Se já achou repetido, pode parar a verificação
+                }
+            }
+            // Se for realmente diferente, salva no array
+            if (diferente) {
+                junta_da_mutacao[j] = novo_valor;
+            }
+        } while (!diferente);
+    }
+
+    // Muta apenas as juntas escolhidas para serem mutadas
+    for(int j = 0; j < QNT_JUNTA; j++){
+        bool validar = false;
+        for (size_t k = 0; k < maximo_mut; k++)
+        {
+            if(junta_da_mutacao[k] == j){
+                validar = true;
+            }
+        }
+        if(validar){
+            int pos_neg = rand() % 2;
+            if(pos_neg == 0){
+                mutados[j] = pop[i][j] + (MUT*mut_variavel);  
+            }else if(pos_neg == 1){
+                mutados[j] = pop[i][j] - (MUT*mut_variavel);  
+            }  
+        }
+        
+        
+    }
+    
+    return mutados;
+}
